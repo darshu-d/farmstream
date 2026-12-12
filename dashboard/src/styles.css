@@ -1,0 +1,32 @@
+:root {
+  --bg: #0f1412; --card: #171f1b; --text: #e6efe9; --muted: #8fa398; --grid: #26322c;
+  --accent: #5ec27a; --accent2: #6fa8dc; --warn: #e8a33d;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text); background: var(--bg);
+}
+body { margin: 0; }
+.page { max-width: 1280px; margin: 0 auto; padding: 20px; }
+header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 10px; }
+.controls { margin-left: auto; display: flex; gap: 8px; }
+select { background: var(--card); color: var(--text); border: 1px solid var(--grid); border-radius: 6px; padding: 6px 8px; }
+.conn { font-size: 12px; padding: 3px 8px; border-radius: 10px; background: var(--grid); }
+.conn.open { background: #1f4d2e; color: #9fe0b2; }
+.conn.closed { background: #4d2a1f; color: #f0b69f; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+.tile, .card { background: var(--card); border-radius: 10px; padding: 14px 16px; }
+.tile-value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile-label { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.grid { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.card.wide { grid-column: span 1; }
+.alerts { list-style: none; padding: 0; margin: 0; max-height: 260px; overflow-y: auto; font-size: 13px; }
+.alerts li { padding: 6px 0; border-bottom: 1px solid var(--grid); }
+.alerts .time { color: var(--warn); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child { text-align: left; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tr.selected { background: #1e2a24; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .tiles { grid-template-columns: repeat(2, 1fr); } }

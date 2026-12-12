@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "farmstream"
+version = "0.1.0"
+description = "Real-time IoT event streaming platform for farm sensors: MQTT -> Kafka -> TimescaleDB, served over REST and WebSockets."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "paho-mqtt>=2.1,<3",
+  "confluent-kafka>=2.6,<3",
+  "psycopg[binary]>=3.2,<4",
+  "psycopg-pool>=3.2,<4",
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.32,<1",
+  "redis>=5.2,<6",
+  "prometheus-client>=0.21,<1",
+  "orjson>=3.10,<4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "httpx>=0.27", "ruff>=0.8", "fakeredis>=2.26"]
+
+[project.scripts]
+farmstream-simulator = "farmstream.simulator:main"
+farmstream-bridge = "farmstream.bridge:main"
+farmstream-processor = "farmstream.processor:main"
+farmstream-migrate = "farmstream.migrate:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+farmstream = ["static/**/*", "sql/*.sql"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

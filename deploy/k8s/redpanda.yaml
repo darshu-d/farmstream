@@ -1,0 +1,60 @@
+# Single-broker Redpanda for a local cluster. For production use the Redpanda operator
+# or Strimzi (Kafka) with 3+ brokers and replication factor 3.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda
+spec:
+  clusterIP: None
+  selector: { app.kubernetes.io/name: redpanda }
+  ports:
+    - { name: kafka, port: 9092 }
+    - { name: admin, port: 9644 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redpanda
+  labels: { app.kubernetes.io/name: redpanda, app.kubernetes.io/part-of: farmstream }
+spec:
+  serviceName: redpanda
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: redpanda }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: redpanda, app.kubernetes.io/part-of: farmstream }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9644"
+        prometheus.io/path: /public_metrics
+    spec:
+      containers:
+        - name: redpanda
+          image: redpandadata/redpanda:v24.2.7
+          args:
+            - redpanda
+            - start
+            - --mode=dev-container
+            - --smp=1
+            - --memory=1G
+            - --overprovisioned
+            - --kafka-addr=internal://0.0.0.0:9092
+            - --advertise-kafka-addr=internal://redpanda-0.redpanda:9092
+          ports:
+            - { name: kafka, containerPort: 9092 }
+            - { name: admin, containerPort: 9644 }
+          readinessProbe:
+            exec: { command: ["rpk", "cluster", "health", "--exit-when-healthy"] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 500m, memory: 1536Mi }
+            limits: { cpu: "2", memory: 2Gi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/redpanda/data }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 5Gi } }

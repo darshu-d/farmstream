@@ -1,0 +1,124 @@
+# Local stack: docker compose up --build
+# Dashboard: http://localhost:8000   Grafana: http://localhost:3000   Prometheus: http://localhost:9090
+name: farmstream
+
+x-app: &app
+  build: .
+  image: farmstream:latest
+  restart: unless-stopped
+  environment: &app-env
+    MQTT_HOST: mosquitto
+    KAFKA_BOOTSTRAP: redpanda:9092
+    DATABASE_URL: postgresql://farmstream:farmstream@timescaledb:5432/farmstream
+    REDIS_URL: redis://redis:6379/0
+    TOPIC_PARTITIONS: "12"
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ./deploy/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    ports: ["1883:1883"]
+
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda start
+      - --mode dev-container
+      - --smp 1
+      - --memory 1G
+      - --overprovisioned
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+    ports: ["19092:19092"]
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  timescaledb:
+    image: timescale/timescaledb:2.17.2-pg16
+    environment:
+      POSTGRES_USER: farmstream
+      POSTGRES_PASSWORD: farmstream
+      POSTGRES_DB: farmstream
+    command: ["postgres", "-c", "shared_buffers=512MB", "-c", "synchronous_commit=off",
+              "-c", "max_wal_size=2GB", "-c", "timescaledb.telemetry_level=off"]
+    volumes:
+      - tsdata:/var/lib/postgresql/data
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U farmstream -d farmstream"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["6379:6379"]
+
+  migrate:
+    <<: *app
+    command: ["farmstream-migrate"]
+    restart: "no"
+    depends_on:
+      timescaledb: { condition: service_healthy }
+
+  bridge:
+    <<: *app
+    command: ["farmstream-bridge"]
+    deploy:
+      replicas: ${BRIDGE_REPLICAS:-2}
+    depends_on:
+      redpanda: { condition: service_healthy }
+      mosquitto: { condition: service_started }
+
+  processor:
+    <<: *app
+    command: ["farmstream-processor"]
+    deploy:
+      replicas: ${PROCESSOR_REPLICAS:-2}
+    depends_on:
+      redpanda: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+
+  api:
+    <<: *app
+    command: ["uvicorn", "farmstream.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      <<: *app-env
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-600}
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+
+  simulator:
+    <<: *app
+    command: ["farmstream-simulator", "--sensors", "${SIM_SENSORS:-2000}", "--interval", "${SIM_INTERVAL:-1}",
+              "--workers", "${SIM_WORKERS:-1}", "--farms", "20"]
+    depends_on: [mosquitto, bridge]
+
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
+
+volumes:
+  tsdata:

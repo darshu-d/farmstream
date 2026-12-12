@@ -1,0 +1,30 @@
+# kubectl apply -k deploy/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: farmstream
+
+resources:
+  - k8s/namespace.yaml
+  - k8s/config.yaml
+  - k8s/mosquitto.yaml
+  - k8s/redpanda.yaml
+  - k8s/timescaledb.yaml
+  - k8s/redis.yaml
+  - k8s/migrate-job.yaml
+  - k8s/bridge.yaml
+  - k8s/processor.yaml
+  - k8s/api.yaml
+  - k8s/simulator.yaml
+  - k8s/monitoring.yaml
+
+configMapGenerator:
+  - name: grafana-datasources
+    files: [grafana/provisioning/datasources/prometheus.yml]
+  - name: grafana-dashboard-providers
+    files: [grafana/provisioning/dashboards/farmstream.yml]
+  - name: grafana-dashboards
+    files: [grafana/dashboards/farmstream.json]
+
+images:
+  - name: ghcr.io/darshu-d/farmstream
+    newTag: latest

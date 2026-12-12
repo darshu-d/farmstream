@@ -1,0 +1,25 @@
+# Scale this Deployment up for load tests: each replica runs its own sensor fleet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simulator
+  labels: { app.kubernetes.io/name: simulator, app.kubernetes.io/part-of: farmstream }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: simulator }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: simulator, app.kubernetes.io/part-of: farmstream }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: simulator
+          image: ghcr.io/darshu-d/farmstream:latest
+          imagePullPolicy: IfNotPresent
+          command: ["farmstream-simulator", "--sensors", "2000", "--interval", "1", "--farms", "20"]
+          env:
+            - { name: MQTT_HOST, value: mosquitto }
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: "1", memory: 256Mi }

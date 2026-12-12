@@ -1,0 +1,21 @@
+# Optional: scale processors on Kafka consumer lag instead of CPU, with KEDA
+# (https://keda.sh). Install KEDA first, then delete the processor HPA and apply this.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: processor
+  namespace: farmstream
+spec:
+  scaleTargetRef:
+    name: processor
+  minReplicaCount: 2
+  maxReplicaCount: 12   # = partitions of sensor.readings.raw
+  cooldownPeriod: 300
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: redpanda-0.redpanda.farmstream.svc:9092
+        consumerGroup: farmstream-processor
+        topic: sensor.readings.raw
+        lagThreshold: "5000"      # target lag per replica
+        offsetResetPolicy: earliest

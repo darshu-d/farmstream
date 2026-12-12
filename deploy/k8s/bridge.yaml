@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bridge
+  labels: { app.kubernetes.io/name: bridge, app.kubernetes.io/part-of: farmstream }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: bridge }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: bridge, app.kubernetes.io/part-of: farmstream }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: bridge
+          image: ghcr.io/darshu-d/farmstream:latest
+          imagePullPolicy: IfNotPresent
+          command: ["farmstream-bridge"]
+          envFrom:
+            - configMapRef: { name: farmstream-config }
+          env:
+            - name: INSTANCE_ID
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+          ports: [{ name: metrics, containerPort: 9100 }]
+          readinessProbe:
+            httpGet: { path: /, port: metrics }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: "1", memory: 512Mi }
+---
+# MQTT shared subscriptions spread messages across bridge replicas, so CPU-based
+# scaling works here: more replicas means less traffic per replica.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: bridge
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: bridge }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
